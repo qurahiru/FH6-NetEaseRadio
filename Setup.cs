@@ -77,6 +77,7 @@ namespace NetEaseRadio
             dynamic shortcut = shell.CreateShortcut(link);
             if (File.Exists(link) && !Journal.Equal((string)shortcut.TargetPath, Installed))
                 throw new IOException("桌面存在同名的其他快捷方式，请先将其改名。");
+            RadioInstall.Apply(path,true);
             string self = Application.ExecutablePath;
             if (!Journal.Equal(self,Installed))
             {
@@ -106,38 +107,46 @@ namespace NetEaseRadio
                 AutoScaleMode=AutoScaleMode.Dpi, ClientSize=new Size(620,225), StartPosition=FormStartPosition.CenterScreen,
                 FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false })
             {
-                var heading = new Label { Text="选择地平线 6 游戏程序", AutoSize=true, Left=22, Top=20, Font=new Font(form.Font,FontStyle.Bold) };
+                var heading = new Label { Text="网易云电台  ·  选择地平线 6 游戏目录", AutoSize=true, Left=22, Top=20, Font=new Font(form.Font,FontStyle.Bold) };
                 var box = new TextBox { Left=24, Top=58, Width=475, ReadOnly=true };
                 var browse = new Button { Text="浏览…", Left=508, Top=55, Width=88, Height=32 };
                 var status = new Label { Left=22, Top=99, Width=578, Height=52 };
                 var scan = new Button { Text="自动查找", Left=24, Top=164, Width=112, Height=38 };
-                var save = new Button { Text="创建或更新桌面快捷方式", Left=359, Top=164, Width=237, Height=38, Enabled=false };
+                var save = new Button { Text="一键安装 / 更新", Left=359, Top=164, Width=237, Height=38, Enabled=false };
                 Action<string,string> select = (path,message) => {
-                    box.Text = path ?? "";
+                    box.Text = String.IsNullOrEmpty(path) ? "" : Path.GetDirectoryName(path);
                     save.Enabled = Valid(path);
                     status.Text = message;
                 };
                 scan.Click += delegate {
                     try {
                         var path = Find();
-                        select(path,path == null ? "未在 Steam 库找到游戏，请点「浏览」选择 "+GameName :
-                            "已从 Steam 库定位游戏。创建快捷方式后，先打开网易云，再从桌面启动。");
+                        select(path,path == null ? "未在 Steam 库找到游戏，请点「浏览」选择游戏目录。" :
+                            "已从 Steam 库定位游戏。将安装电台模组、配置网易云并创建桌面快捷方式。");
                     } catch (Exception ex) { select(null,"自动查找失败，请手动选择。"+ex.Message); }
                 };
                 browse.Click += delegate {
-                    using (var dialog = new OpenFileDialog { Title="选择游戏程序", Filter="地平线 6|"+GameName, CheckFileExists=true })
+                    using (var dialog = new FolderBrowserDialog { Description="选择包含 ForzaHorizon6.exe 的游戏目录", ShowNewFolderButton=false })
                     {
-                        if (Valid(box.Text)) dialog.InitialDirectory=Path.GetDirectoryName(box.Text);
-                        if (dialog.ShowDialog(form)==DialogResult.OK)
-                            select(dialog.FileName,Valid(dialog.FileName) ? "已手动选择，请确认这是你的游戏安装目录。" : "请选择 "+GameName);
+                        if (Directory.Exists(box.Text)) dialog.SelectedPath=box.Text;
+                        if (dialog.ShowDialog(form)==DialogResult.OK) {
+                            string exe=Path.Combine(dialog.SelectedPath,GameName);
+                            select(exe,Valid(exe) ? "将安装电台模组、配置网易云并创建桌面快捷方式。" : "此目录没有 "+GameName+"，请重新选择。");
+                        }
                     }
                 };
                 save.Click += delegate {
                     try {
-                        Install(box.Text);
-                        MessageBox.Show(form,"桌面快捷方式「"+Title+"」已就绪。请先打开网易云音乐，再双击快捷方式。",Title);
+                        save.Enabled=false;
+                        form.UseWaitCursor=true;
+                        Install(Path.Combine(box.Text,GameName));
+                        string note="";
+                        try { Launcher.Cable(); } catch { note+="\n请从 https://vb-audio.com/Cable/ 安装标准版 VB-CABLE 并重启。"; }
+                        if (Process.GetProcessesByName("cloudmusic").Length==0)
+                            note+="\n未检测到运行中的网易云音乐，请安装或打开桌面版并开启 SMTC。";
+                        MessageBox.Show(form,"桌面快捷方式「"+Title+"」已就绪。请先打开网易云音乐，再双击快捷方式。"+note,Title);
                         form.Close();
-                    } catch (Exception ex) { MessageBox.Show(form,ex.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+                    } catch (Exception ex) { MessageBox.Show(form,ex.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Warning); } finally { form.UseWaitCursor=false; save.Enabled=true; }
                 };
                 form.Controls.AddRange(new Control[]{heading,box,browse,status,scan,save});
                 form.Shown += delegate { scan.PerformClick(); };

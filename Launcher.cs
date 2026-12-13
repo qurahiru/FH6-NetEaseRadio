@@ -142,7 +142,7 @@ namespace NetEaseRadio
             foreach(var p in games.Skip(1))p.Dispose();
             return games.FirstOrDefault();
         }
-        static string Cable()
+        internal static string Cable()
         {
             const string render=@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render";
             using(var list=Registry.LocalMachine.OpenSubKey(render))
@@ -195,6 +195,7 @@ namespace NetEaseRadio
                     Process game=Game();
                     if(game==null){
                         if(attach)throw new InvalidOperationException("游戏尚未运行。");
+                        RadioInstall.Apply(path,false);
                         using(Process.Start(Setup.LaunchInfo(path))){}
                         var timer=Stopwatch.StartNew();
                         while(game==null && timer.Elapsed.TotalMinutes<3){Thread.Sleep(500);game=Game();}
@@ -257,6 +258,7 @@ namespace NetEaseRadio
                 } else if(args.Length==3 && args[0]=="--guard")Guard(args[1],Int32.Parse(args[2]));
                 else if(args.Length==1 && args[0]=="--restore")RestoreOnly();
                 else if(args.Length==0)Setup.Show();
+                else if(args.Length==2 && args[0]=="--verify-pause")RadioInstall.Apply(args[1],false);
                 else if(args.Length==1 && args[0]=="--attach")StartGame(true,null);
                 else if(args.Length==2 && args[0]=="--play"){
                     if(Setup.Valid(args[1]))StartGame(false,args[1]);
@@ -269,10 +271,7 @@ namespace NetEaseRadio
                 }
                 else return 2;
                 return 0;
-            }catch(Exception ex){if(inspect || (args.Length>0 && args[0]=="--install-auto"))Console.Error.WriteLine(ex);else if(args.Length==0 || args[0]=="--play" || args[0]=="--attach" || args[0]=="--restore")MessageBox.Show(ex.Message,"网易云 · 地平线电台",MessageBoxButtons.OK,MessageBoxIcon.Information);return 1;}
+            }catch(Exception ex){if(inspect || (args.Length>0 && (args[0]=="--install-auto" || args[0]=="--verify-pause")))Console.Error.WriteLine(ex);else if(args.Length==0 || args[0]=="--play" || args[0]=="--attach" || args[0]=="--restore")MessageBox.Show(ex.Message,"网易云 · 地平线电台",MessageBoxButtons.OK,MessageBoxIcon.Information);return 1;}
         }
     }
 }
-
-
-

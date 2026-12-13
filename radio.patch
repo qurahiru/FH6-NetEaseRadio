@@ -1,0 +1,192 @@
+diff --git a/include/fh6/fmod/dsp_bridge.hpp b/include/fh6/fmod/dsp_bridge.hpp
+index be1397c..a1e1113 100644
+--- a/include/fh6/fmod/dsp_bridge.hpp
++++ b/include/fh6/fmod/dsp_bridge.hpp
+@@ -91,6 +91,7 @@ public:
+     }
+ 
+     uint64_t underruns() const noexcept { return underruns_.load(std::memory_order_relaxed); }
++    bool attached() const noexcept { return current_handle_.load(std::memory_order_relaxed) != 0; }
+     uint64_t call_count() const noexcept { return calls_.load(std::memory_order_relaxed); }
+     uint32_t last_buffer_len() const noexcept { return last_len_.load(std::memory_order_relaxed); }
+     uint32_t last_out_channels() const noexcept {
+diff --git a/include/fh6/fmod/game_state_probe.hpp b/include/fh6/fmod/game_state_probe.hpp
+index 56f16f1..58dee12 100644
+--- a/include/fh6/fmod/game_state_probe.hpp
++++ b/include/fh6/fmod/game_state_probe.hpp
+@@ -15,6 +15,7 @@ public:
+     bool resolved() const noexcept { return singleton_slot_ != nullptr; }
+ 
+     struct Snapshot {
++        bool station_known = false;
+         bool on_target_station = false;
+         bool race_active       = false;
+         bool race_restart      = false;
+diff --git a/src/fmod/dsp_control_loop.cpp b/src/fmod/dsp_control_loop.cpp
+index 3323d3b..74f1f97 100644
+--- a/src/fmod/dsp_control_loop.cpp
++++ b/src/fmod/dsp_control_loop.cpp
+@@ -8,6 +8,9 @@
+ 
+ #include <chrono>
+ #include <bit>
++#include <filesystem>
++#include <algorithm>
++#include "fh6/fmod/external_pause.hpp"
+ 
+ namespace fh6::fmod_bridge {
+ 
+@@ -57,7 +60,19 @@ ControlLoop::~ControlLoop() {
+ }
+ 
+ void ControlLoop::run(const std::stop_token& tok) {
+-    log::info("[ctrl] control loop started");
++    int station_ticks = 3, menu_ticks = 8;
++    wchar_t exe[32768]{};
++    const auto length = GetModuleFileNameW(nullptr, exe, 32768);
++    if (length && length < 32768) {
++        const auto ini = std::filesystem::path(exe).parent_path() / "fh6-radio" / "netease-pause.ini";
++        auto ticks = [&](const wchar_t* key, int limit) {
++            const auto ms = GetPrivateProfileIntW(L"Pause", key, limit * 20, ini.c_str());
++            return ms >= 20 && ms <= static_cast<UINT>(limit * 20) ? static_cast<int>((ms+19)/20) : limit;
++        };
++        station_ticks = ticks(L"StationMs", 3);
++        menu_ticks = ticks(L"MenuMs", 8);
++    }
++    log::info("[external_pause] v1.1.0 station_ms={} menu_ms={} tick_ms=20", station_ticks*20, menu_ticks*20);
+ 
+     int discovery_attempts = 0;
+ 
+@@ -84,6 +99,7 @@ void ControlLoop::run(const std::stop_token& tok) {
+     // rate than the audio mixer. 4 Hz is more than enough and keeps the
+     // memory writes off the hot path.
+     constexpr int kMetaEveryNTicks = 12; // ~240 ms at the 20 ms tick rate.
++    ExternalPause external_pause{};
+     int meta_tick                  = 0;
+     bool texture_was_processing    = false; // track texture state for fast sync
+ 
+@@ -173,6 +189,7 @@ void ControlLoop::run(const std::stop_token& tok) {
+         // above heals) never trips it; only sustained silence does.
+         if (active && busy) {
+             if (active != audible_source_) {
++                external_pause = ExternalPause{station_ticks, menu_ticks};
+                 audible_source_ = active;
+                 idle_ticks_     = 0;
+                 audible_primed_ = false;
+@@ -184,7 +201,19 @@ void ControlLoop::run(const std::stop_token& tok) {
+             } else if (audible_primed_) {
+                 ++idle_ticks_;
+             }
+-            const bool audible = idle_ticks_ < kInaudibleTicks;
++            bool audible = idle_ticks_ < kInaudibleTicks;
++            const bool external = active->name() == "external_audio";
++            if (external) {
++                const auto station = game_state_.read();
++                audible = external_pause.audible(station.station_known, station.on_target_station,
++                                                 bridge_.attached(), idle_ticks_, audible);
++                if (audible != radio_audible_) {
++                    if (!audible) bridge_.set_gain(0.0f);
++                    bridge_.manager().ring().drain();
++                    log::info("[external_pause] audible={} away={} idle={} attached={}",
++                              audible, external_pause.away, idle_ticks_, bridge_.attached());
++                }
++            }
+             if (audible != radio_audible_) {
+                 radio_audible_ = audible;
+                 active->on_radio_audible(audible);
+@@ -200,7 +229,7 @@ void ControlLoop::run(const std::stop_token& tok) {
+         prev_calls_ = c;
+ 
+         const float target = [this, active] {
+-            if (!active) return 0.0f;
++            if (!active || (!radio_audible_ && active->name() == "external_audio")) return 0.0f;
+             switch (active->playback_state()) {
+                 case PlaybackState::playing:
+                 case PlaybackState::buffering:
+diff --git a/src/fmod/game_state_probe.cpp b/src/fmod/game_state_probe.cpp
+index ebfa499..91d8548 100644
+--- a/src/fmod/game_state_probe.cpp
++++ b/src/fmod/game_state_probe.cpp
+@@ -93,8 +93,10 @@ GameStateProbe::Snapshot GameStateProbe::read() const noexcept {
+     const std::byte* chain2 = nullptr;
+     if (safe_read(radio_state + kStationChain1Off, chain1) && chain1 &&
+         safe_read(chain1 + kStationChain2Off, chain2) && chain2) {
+-        if (auto name = safe_read_msvc_string(chain2 + kStationNameOff))
++        if (auto name = safe_read_msvc_string(chain2 + kStationNameOff)) {
++            out.station_known = !name->empty();
+             out.on_target_station = (*name == kTargetStation1) || (*name == kTargetStation2);
++        }
+     }
+     return out;
+ }
+diff --git a/src/http/http_server.cpp b/src/http/http_server.cpp
+index 246c881..0d4440e 100644
+--- a/src/http/http_server.cpp
++++ b/src/http/http_server.cpp
+@@ -660,7 +660,7 @@ struct HttpServer::Impl {
+ 
+         sockaddr_in addr{};
+         addr.sin_family      = AF_INET;
+-        addr.sin_addr.s_addr = htonl(INADDR_ANY);
++        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+ 
+         uint16_t bound = port;
+         addr.sin_port  = htons(bound);
+@@ -683,7 +683,7 @@ struct HttpServer::Impl {
+             WSACleanup();
+             return;
+         }
+-        log::info("[http] listening on http://0.0.0.0:{} (LAN-reachable)", bound);
++        log::info("[http] listening on http://127.0.0.1:{}", bound);
+ 
+         while (!stopping.load(std::memory_order_acquire)) {
+             fd_set rfds;
+diff --git a/src/sources/external_audio_source.cpp b/src/sources/external_audio_source.cpp
+index 7567742..8c7e049 100644
+--- a/src/sources/external_audio_source.cpp
++++ b/src/sources/external_audio_source.cpp
+@@ -538,6 +538,7 @@ void ExternalAudioSource::stop() {
+ void ExternalAudioSource::on_radio_audible(bool audible) {
+     if (state_.load(std::memory_order_acquire) != PlaybackState::playing) return;
+     set_media_transport(audible);
++    if (!audible) clear_queue();
+ }
+ 
+ void ExternalAudioSource::set_media_transport(bool play) {
+@@ -691,6 +692,7 @@ void ExternalAudioSource::append_pcm(const int16_t* data, std::size_t samples) {
+     if (!data || samples == 0) return;
+ 
+     std::scoped_lock lk{queue_mu_};
++    if (!media_active_.load(std::memory_order_acquire)) return;
+     compact_queue_locked();
+ 
+     const std::size_t queued = pcm_queue_.size() - queue_offset_;
+diff --git a/include/fh6/fmod/external_pause.hpp b/include/fh6/fmod/external_pause.hpp
+new file mode 100644
+index 0000000..cb6fd65
+--- /dev/null
++++ b/include/fh6/fmod/external_pause.hpp
+@@ -0,0 +1,23 @@
++#pragma once
++
++namespace fh6::fmod_bridge {
++// A known station change wins over trailing mixer callbacks. Only trust
++// station names after seeing this station, since modded names may differ.
++struct ExternalPause {
++    int station_ticks = 3;
++    int menu_ticks = 8;
++    bool armed = false;
++    bool idle_pause = false;
++    int away = 0;
++    bool audible(bool known, bool target, bool live, int idle, bool fallback) noexcept {
++        if (known && target) { armed = true; away = 0; }
++        else if (known && armed && away < station_ticks) ++away;
++        if (idle == 0) idle_pause = false;
++        if (live && idle >= menu_ticks) idle_pause = true;
++        if (away >= station_ticks) return false;
++        // A stopped but still attached channel is typical of the pause menu.
++        // Keep the original retune grace period while a channel is missing.
++        return fallback && !idle_pause;
++    }
++};
++}

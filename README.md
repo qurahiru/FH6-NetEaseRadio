@@ -1,45 +1,46 @@
-# FH6 · 网易云电台启动器
+# FH6 网易云电台 · 一键安装版
 
-在 Steam 版《极限竞速：地平线 6》中收听网易云音乐。首次双击 `NetEaseRadio.exe` 创建桌面快捷方式。以后先开网易云，再双击桌面的 **地平线6 网易云电台**。启动器会启动游戏或接入已运行的游戏，把网易云的声音送到虚拟音频线，正常退出游戏时恢复之前的输出。
+**[下载 Windows x64 安装包](https://github.com/qurahiru/FH6-NetEaseRadio/releases/download/v1.1.0/FH6-NetEaseRadio-v1.1.0-win-x64.zip)** · [发布记录](https://github.com/qurahiru/FH6-NetEaseRadio/releases)
 
-## 模组来源
+在 Steam 版《极限竞速：地平线 6》中听网易云音乐，显示歌名和歌手，控制切歌、播放和暂停。安装器已内置修改版 FH6 Universal Radio、后台程序、网页控制面板和默认封面，无需另下原模组。请从 Release 下载安装包，仓库的 Code → Download ZIP 用于查看源码。
 
-游戏内电台、音频采集、曲目信息和播放控制由 **g0ldyy 及贡献者**开发的 [FH6 Universal Radio](https://github.com/g0ldyy/fh6-universal-radio) 提供。原模组采用 [GPL-3.0](https://github.com/g0ldyy/fh6-universal-radio/blob/bfaf3df3eb80e1885f849f039faaa09051d919b8/LICENSE)，请从 [Nexus Mods 原发布页](https://www.nexusmods.com/forzahorizon6/mods/215) 获取。
+## 安装
 
-本仓库提供独立的 Windows 启动器、源码和构建脚本。启动器只切换网易云的应用输出，不修改系统默认设备。Windows 音频接口定义参考 [EarTrumpet](https://github.com/File-New-Project/EarTrumpet)。原模组、驱动和音乐客户端需单独安装。
+适用于 Windows 11 x64。请先安装 [网易云音乐桌面版](https://music.163.com/#/download) 和标准版 [VB-CABLE](https://vb-audio.com/Cable/)，按驱动提示重启。两者均未打包。在网易云设置中开启 SMTC，输出设备跟随系统。
 
-## 首次安装
+1. 关闭游戏，解压安装包，运行 **NetEaseRadio.exe**。
+2. 核对自动识别的 Steam 游戏目录，或点 **浏览…** 选择包含 ForzaHorizon6.exe 的文件夹。点 **一键安装 / 更新**。
+3. 打开网易云，双击桌面的 **地平线6 网易云电台**。首次进入游戏时开启主播模式（Streamer Mode），关闭 Radio DJ，切到新增电台。
 
-适用于 Windows 11 x64、Steam 版 FH6 和支持系统媒体控制（SMTC）的网易云音乐桌面版。
+默认使用 External Audio、CABLE Input 和 cloudmusic.exe。全新安装时 Ctrl+F9 为上一首，Ctrl+F10 播放或暂停，Ctrl+F11 下一首。游戏运行时可打开 [本机控制面板](http://localhost:8420)。本版未签名。
 
-1. 关闭游戏。从上面的 Nexus Mods 页面下载 `fh6-universal-radio.zip`，解压到 `ForzaHorizon6.exe` 所在目录。若已有其他模组的 `version.dll`，先备份并确认兼容性。已装好原模组可跳过。
-2. 从 [VB-Audio 官网](https://vb-audio.com/Cable/) 下载标准版 VB-CABLE，解压后以管理员身份运行 64 位安装程序，按提示重启。确认 Windows 播放设备中出现 `CABLE Input (VB-Audio Virtual Cable)`。
-3. 在本仓库点 **Code → Download ZIP**，解压到普通文件夹。启动器无需放入游戏目录。
-4. 双击解压后的 `NetEaseRadio.exe`，程序会检查 Steam 的各个游戏库。核对路径，或点 **浏览…** 手动选择游戏安装目录里的 `ForzaHorizon6.exe`。点 **创建或更新桌面快捷方式**。此步骤不启动游戏，也无需先打开网易云。
-5. 打开网易云音乐，在设置中开启 SMTC，输出设备选择跟随系统，播放一首歌。双击桌面的 **地平线6 网易云电台**。
-6. 进入游戏音频设置，开启 **Streamer Mode（主播模式）**，关闭 **Radio DJ**，切换到模组新增的电台。
-7. 游戏运行时在本机打开 [电台控制面板](http://localhost:8420)，在 Settings 启用 **External Audio**，切换到该音源并按下表选择设备。
+## 暂停与启动检查
 
-| 控制面板选项 | 选择 | 用途 |
-| --- | --- | --- |
-| Capture device | CABLE Input (VB-Audio Virtual Cable) | 接收网易云声音 |
-| Media session | 网易云音乐（cloudmusic.exe） | 显示歌名、歌手，控制上一首、下一首和播放暂停 |
+通过桌面快捷方式启动游戏前，启动器会检查 version.dll 和 fh6-radio/netease-pause.ini。对已识别的旧版自动备份升级，修正并保存缺失或过长的等待值，保留有效的更短设置，按 20 毫秒一档向上取整。游戏已运行时只接入音频，不替换正在使用的文件。
 
-## 日常使用
+| 触发条件 | 默认判定时间 |
+| --- | --- |
+| 曾调到目标电台后确认切走或关闭 | 60 毫秒 |
+| 混音通道仍连接但停止读取 | 160 毫秒 |
+| 通道丢失且无法确认切台 | 保留约 3.5 秒的重建等待 |
 
-快捷方式指向 `%LOCALAPPDATA%\Programs\FH6-NetEaseRadio\NetEaseRadio.exe`，因此创建成功后可以移动解压目录。与 Steam 库匹配时通过 Steam 启动，其他手动指定的路径会直接启动所选程序。请仅选择可信的游戏文件。
+实际听感还受游戏、客户端淡出和输出设备影响。游戏启动后在 fh6-radio/bridge.log 查找 `[external_pause] v1.1.0` 可核对加载的参数。若仍有尾音，可关闭网易云的音乐淡入淡出，并确认 Windows 音量合成器里网易云在游戏运行时输出到 CABLE Input。直接输出到耳机会绕过电台。没有歌名时检查 SMTC 和控制面板的 Media session。
 
-移动游戏后，原路径失效时会重新打开设置窗口。更新版本或更换游戏路径时，双击新版启动器，确认路径后再次点击创建按钮即可更新同一快捷方式。
-进入新增电台后，在控制面板试一下暂停和下一首，确认声音和歌名同步变化。快捷键以面板设置为准。
+## 安装位置与回退
 
-- **有歌名但无声**　确认 Windows 音量合成器里网易云的输出为 CABLE Input，游戏仍输出到耳机或音箱。检查电台音量和当前音源。
-- **有声音但没有歌名**　在网易云播放一首歌，刷新面板，重新选择网易云的 Media session。
-- **找不到电台**　核对模组安装目录、主播模式和[上游安装指南](https://github.com/g0ldyy/fh6-universal-radio#install)。
+- 游戏目录中写入 version.dll 和 fh6-radio。安装时更新网易云音源设置，保留其他常规配置。被替换的游戏目录文件备份在 FH6-NetEase-backups 中。遇到未知 version.dll 会停止，以免覆盖其他模组。
+- 启动器复制到 %LOCALAPPDATA%\Programs\FH6-NetEaseRadio。退出游戏时恢复网易云原有的应用输出，不更改 Windows 默认设备。
+- 回退前先关闭游戏。升级安装可将备份内的文件按相对路径复制回游戏目录。全新安装可移走本项目安装的 version.dll 和 fh6-radio，再移除桌面快捷方式和启动器目录。请保留个人配置。
+- 已在临时目录测试全新安装、重复安装、升级备份、等待参数修复、冲突保护和写入失败回滚。尚未完成此版本的游戏内端到端验证。
 
-## 从源码构建（可选）
+## 来源和构建
 
-在源码目录打开 Windows PowerShell，运行 `.\build.ps1`。脚本调用 .NET Framework 64 位 C# 编译器，在同一目录生成并覆盖 `NetEaseRadio.exe`。仓库内预编译版本未签名。
+本项目是非官方适配。原模组由 **g0ldyy 及贡献者**开发，见 [FH6 Universal Radio](https://github.com/g0ldyy/fh6-universal-radio/tree/bfaf3df3eb80e1885f849f039faaa09051d919b8)、[Nexus Mods](https://www.nexusmods.com/forzahorizon6/mods/215) 和 [GPL-3.0](LICENSE-FH6-Radio)。2026-12-14 的修改包括外部音频暂停判定、缓冲清理、启动参数记录和控制面板仅监听本机。差异见 [radio.patch](radio.patch)。Windows 音频接口参考 [EarTrumpet](https://github.com/File-New-Project/EarTrumpet)。
 
-预编译文件 SHA-256 为 `75309EB93E57028A44EFB477F7EA583FD9C2B0A1ED9B6693211F8D33CC4655EB`。
+发布包内的 Corresponding-Source.zip 包含修改后的模组源码、依赖、前端、许可及启动器源码。解压后使用 Visual Studio 2022 x64 开发者 PowerShell（需 C++、Windows SDK、CMake 和 Ninja）依次运行以下命令。源码已应用补丁。
 
-已在游戏外验证音频采集、曲目信息、播放控制和应用输出切换。尚未在游戏内完成端到端验证。测试使用基于[上游 bfaf3df](https://github.com/g0ldyy/fh6-universal-radio/commit/bfaf3df3eb80e1885f849f039faaa09051d919b8) 的本机构建，面板仅监听本机。上游发行版的网络监听范围和界面可能不同。
+    cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+    cmake --build build
+    .\build.ps1
+
+构建脚本使用 .NET Framework 64 位 C# 编译器，将模组和资源嵌入 NetEaseRadio.exe。
