@@ -184,7 +184,7 @@ namespace NetEaseRadio
                 }
             }
         }
-        static void StartGame(bool attach)
+        static void StartGame(bool attach, string path)
         {
             using(var m=new Mutex(false,MutexName)){
                 if(!Enter(m))return;
@@ -195,7 +195,7 @@ namespace NetEaseRadio
                     Process game=Game();
                     if(game==null){
                         if(attach)throw new InvalidOperationException("游戏尚未运行。");
-                        using(Process.Start(new ProcessStartInfo("steam://rungameid/2483190"){UseShellExecute=true})){}
+                        using(Process.Start(Setup.LaunchInfo(path))){}
                         var timer=Stopwatch.StartNew();
                         while(game==null && timer.Elapsed.TotalMinutes<3){Thread.Sleep(500);game=Game();}
                         if(game==null)throw new InvalidOperationException("三分钟内未检测到游戏启动。");
@@ -256,12 +256,23 @@ namespace NetEaseRadio
                     using(var p=Music(null)){if(p==null)throw new InvalidOperationException("网易云未运行。");using(var r=new WindowsRoutes(p)){Console.WriteLine("PID "+p.Id);Console.WriteLine("Target "+Cable());for(int i=0;i<3;i++)Console.WriteLine("role "+i+" = "+r.Read(i));}}
                 } else if(args.Length==3 && args[0]=="--guard")Guard(args[1],Int32.Parse(args[2]));
                 else if(args.Length==1 && args[0]=="--restore")RestoreOnly();
-                else if(args.Length==0 || (args.Length==1 && args[0]=="--attach"))StartGame(args.Length>0);
+                else if(args.Length==0)Setup.Show();
+                else if(args.Length==1 && args[0]=="--attach")StartGame(true,null);
+                else if(args.Length==2 && args[0]=="--play"){
+                    if(Setup.Valid(args[1]))StartGame(false,args[1]);
+                    else Setup.Show();
+                }
+                else if(args.Length==1 && args[0]=="--install-auto"){
+                    var path=Setup.Find();
+                    if(path==null)return 3;
+                    Setup.Install(path);
+                }
                 else return 2;
                 return 0;
-            }catch(Exception ex){if(inspect)Console.Error.WriteLine(ex);else if(args.Length==0 || args[0]=="--attach" || args[0]=="--restore")MessageBox.Show(ex.Message,"网易云 · 地平线电台",MessageBoxButtons.OK,MessageBoxIcon.Information);return 1;}
+            }catch(Exception ex){if(inspect || (args.Length>0 && args[0]=="--install-auto"))Console.Error.WriteLine(ex);else if(args.Length==0 || args[0]=="--play" || args[0]=="--attach" || args[0]=="--restore")MessageBox.Show(ex.Message,"网易云 · 地平线电台",MessageBoxButtons.OK,MessageBoxIcon.Information);return 1;}
         }
     }
 }
+
 
 
